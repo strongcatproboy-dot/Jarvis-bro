@@ -1,64 +1,57 @@
+
 name: JARVIS Vision APK Builder
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
-
-permissions:
-  contents: read
+    branches:
+      - main
 
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up JDK
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: 17
 
-      - name: Install Gradle 8.7
+      - name: Extract source
         run: |
-          curl -L --fail https://services.gradle.org/distributions/gradle-8.7-bin.zip -o /tmp/gradle.zip
-          unzip -q /tmp/gradle.zip -d /opt
-          echo "/opt/gradle-8.7/bin" >> "$GITHUB_PATH"
-
-      - name: Extract JARVIS source package
-        run: |
-          test -f jarvis-vision.zip || { echo "jarvis-vision.zip is missing"; exit 1; }
           mkdir -p extracted
-          unzip -oq jarvis-vision.zip -d extracted
-          echo "Archive contents:"
-          find extracted -maxdepth 5 -type f | sort | head -200
+          unzip -o jarvis-vision.zip -d extracted
 
       - name: Locate Android Gradle project
         id: project
         run: |
-          PROJECT_DIR="$(find extracted -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit | xargs -r dirname)"
-          if [ -z "$PROJECT_DIR" ]; then
-            PROJECT_DIR="$(find extracted -type f -path '*/app/src/main/AndroidManifest.xml' -print -quit | sed 's#/app/src/main/AndroidManifest.xml##')"
-          fi
-          if [ -z "$PROJECT_DIR" ] || { [ ! -f "$PROJECT_DIR/build.gradle" ] && [ ! -f "$PROJECT_DIR/build.gradle.kts" ]; }; then
-            echo "Could not find a complete Gradle Android project in jarvis-vision.zip."
-            echo "Expected settings.gradle and build.gradle plus an app module."
+          PROJECT_DIR="extracted"
+
+          if [ ! -f "$PROJECT_DIR/settings.gradle" ] && [ ! -f "$PROJECT_DIR/settings.gradle.kts" ]; then
+            echo "ERROR: settings.gradle not found"
+            find extracted -maxdepth 4 -type f
             exit 1
           fi
-          echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-          echo "Building project at: $PROJECT_DIR"
 
-      - name: Build debug APK
+          if [ ! -f "$PROJECT_DIR/app/build.gradle" ] && [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
+            echo "ERROR: app/build.gradle not found"
+            find extracted -maxdepth 4 -type f
+            exit 1
+          fi
+
+          echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Build APK
         run: |
           gradle -p "${{ steps.project.outputs.dir }}" --no-daemon assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-Vision-debug-apk
-          path: extracted/**/build/outputs/apk/debug/*.apk
+          name: JARVIS-Vision-APK
+          path: extracted/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          retention-days: 14
-          
