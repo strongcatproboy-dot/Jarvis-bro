@@ -1,11 +1,12 @@
 
-name: JARVIS Island APK Builder
+name: Build JARVIS Island APK
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    paths:
+      - 'jarvis-island-offline-upgraded.zip'
+      - '.github/workflows/build.yml'
 
 jobs:
   build:
@@ -15,7 +16,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Java
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -26,47 +27,29 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Extract JARVIS Island
+      - name: Extract JARVIS project
         run: |
           mkdir -p extracted
-          unzip -o jarvis-island-upgraded.zip -d extracted
+          unzip -q jarvis-island-offline-upgraded.zip -d extracted
 
       - name: Find Android project
         id: project
         run: |
-          SETTINGS=$(find extracted -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
-
-          if [ -z "$SETTINGS" ]; then
-            echo "No settings.gradle found in ZIP"
-            find extracted -maxdepth 5 -type f | head -200
+          PROJECT_DIR=$(find extracted -name settings.gradle -o -name settings.gradle.kts | head -n 1 | xargs dirname)
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "Android Gradle project not found"
             exit 1
           fi
-
-          PROJECT_DIR=$(dirname "$SETTINGS")
-
-          if [ ! -f "$PROJECT_DIR/app/build.gradle" ] && [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
-            echo "No app Gradle file found in $PROJECT_DIR"
-            find "$PROJECT_DIR" -maxdepth 3 -type f | head -200
-            exit 1
-          fi
-
           echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
 
-      - name: Build APK
-        run: |
-          PROJECT="${{ steps.project.outputs.dir }}"
-
-          if [ -f "$PROJECT/gradlew" ]; then
-            chmod +x "$PROJECT/gradlew"
-            "$PROJECT/gradlew" -p "$PROJECT" assembleDebug --stacktrace
-          else
-            gradle -p "$PROJECT" assembleDebug --stacktrace
-          fi
+      - name: Build debug APK
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: gradle assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-Island-APK
-          path: extracted/**/build/outputs/apk/debug/*.apk
+          name: jarvis-island-offline-apk
+          path: ${{ steps.project.outputs.dir }}/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           
