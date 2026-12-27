@@ -3,8 +3,7 @@ name: Build JARVIS APK
 on:
 workflow_dispatch:
 push:
-branches:
-- main
+branches: [main]
 
 permissions:
 contents: read
@@ -14,26 +13,38 @@ build:
 runs-on: ubuntu-latest
 
 steps:
-  - name: Checkout repository
+  - name: Checkout
     uses: actions/checkout@v4
 
-  - name: Set up JDK 17
+  - name: Set up Java 17
     uses: actions/setup-java@v4
     with:
       distribution: temurin
       java-version: '17'
 
-  - name: Set up Gradle
+  - name: Set up Android SDK
+    uses: android-actions/setup-android@v3
+
+  - name: Set up Gradle 8.7
     uses: gradle/actions/setup-gradle@v4
+    with:
+      gradle-version: '8.7'
 
   - name: Build APK
+    shell: bash
     run: |
-      chmod +x gradlew 2>/dev/null || true
-      if [ -f gradlew ]; then
-        ./gradlew assembleDebug
+      if [ -f settings.gradle ] || [ -f settings.gradle.kts ]; then
+        PROJECT_DIR="."
+      elif [ -f jarvis_work/settings.gradle ]; then
+        PROJECT_DIR="jarvis_work"
       else
-        gradle assembleDebug
+        echo "ERROR: Cannot find settings.gradle"
+        exit 1
       fi
+
+      echo "Building from $PROJECT_DIR"
+      cd "$PROJECT_DIR"
+      gradle --no-daemon assembleDebug
 
   - name: Upload APK
     uses: actions/upload-artifact@v4
