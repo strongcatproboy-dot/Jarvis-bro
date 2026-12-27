@@ -21,9 +21,6 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -41,13 +38,15 @@ jobs:
 
           if [ -z "$SETTINGS" ]; then
             echo "No settings.gradle found in ZIP"
+            find extracted -maxdepth 5 -type f | head -200
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$SETTINGS")
 
           if [ ! -f "$PROJECT_DIR/app/build.gradle" ] && [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
-            echo "No app Gradle file found"
+            echo "No app Gradle file found in $PROJECT_DIR"
+            find "$PROJECT_DIR" -maxdepth 3 -type f | head -200
             exit 1
           fi
 
@@ -56,11 +55,12 @@ jobs:
       - name: Build APK
         run: |
           PROJECT="${{ steps.project.outputs.dir }}"
+
           if [ -f "$PROJECT/gradlew" ]; then
             chmod +x "$PROJECT/gradlew"
-            "$PROJECT/gradlew" -p "$PROJECT" assembleDebug
+            "$PROJECT/gradlew" -p "$PROJECT" assembleDebug --stacktrace
           else
-            gradle -p "$PROJECT" assembleDebug
+            gradle -p "$PROJECT" assembleDebug --stacktrace
           fi
 
       - name: Upload APK
