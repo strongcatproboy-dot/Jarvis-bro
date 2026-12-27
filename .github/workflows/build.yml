@@ -3,7 +3,8 @@ name: Build JARVIS APK
 on:
 workflow_dispatch:
 push:
-branches: [main]
+branches:
+- main
 
 permissions:
 contents: read
@@ -30,25 +31,18 @@ steps:
     with:
       gradle-version: '8.7'
 
-  - name: Build APK
-    shell: bash
+  - name: Extract project
     run: |
-      if [ -f settings.gradle ] || [ -f settings.gradle.kts ]; then
-        PROJECT_DIR="."
-      elif [ -f jarvis_work/settings.gradle ]; then
-        PROJECT_DIR="jarvis_work"
-      else
-        echo "ERROR: Cannot find settings.gradle"
-        exit 1
-      fi
+      unzip -o jarvis-offline-knowledge-upgrade.zip -d .
+      test -f jarvis_work/settings.gradle
+      test -f jarvis_work/app/build.gradle
 
-      echo "Building from $PROJECT_DIR"
-      cd "$PROJECT_DIR"
-      gradle --no-daemon assembleDebug
+  - name: Build APK
+    run: gradle --no-daemon -p jarvis_work assembleDebug
 
   - name: Upload APK
     uses: actions/upload-artifact@v4
     with:
       name: JARVIS-APK
-      path: '**/build/outputs/apk/debug/*.apk'
+      path: jarvis_work/app/build/outputs/apk/debug/*.apk
       if-no-files-found: error
